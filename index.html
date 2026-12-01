@@ -167,6 +167,7 @@ button.text:hover{color:var(--ink);text-decoration:underline}
 .check.off{opacity:.45;cursor:default}
 .lrow.nav{grid-template-columns:64px minmax(0,1fr) auto}
 .msg.flash{outline:2px solid var(--seal);outline-offset:2px}
+.msg{scroll-margin-top:110px}
 .track{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 16px 0;padding:8px 10px;border-radius:var(--r-s);background:var(--rule-2);font-size:13px}
 .track .st{margin-right:auto;color:var(--ink-2)}
 .track .st b{color:var(--ink);font-weight:600}
@@ -737,12 +738,14 @@ function renderRoster(){
    el.append(d);return;
   }
   d.append(cb,no,who,tg);
-  const toggle=()=>{on?selected.delete(c.key):selected.add(c.key);render()};
+  // 하나씩 고르면 오른쪽 그 고객 문자·콜 스크립트로 바로 이동 (위에서 N명 고르기는 이동 안 함)
+  const toggle=()=>{const add=!on;on?selected.delete(c.key):selected.add(c.key);render();if(add)jumpTo(c.key)};
   d.addEventListener("click",e=>{if(e.target!==cb)toggle()});cb.addEventListener("change",toggle);
   el.append(d);
  });
 }
 // 오른쪽에 보일 고객: 필터가 없으면 고른 고객, 필터가 있으면 그 상태 고객 전부 (고른 것은 그대로 보관)
+function jumpTo(key){requestAnimationFrame(()=>{const m=document.querySelector('.msg[data-k="'+CSS.escape(key)+'"]');if(!m)return;m.scrollIntoView({block:"start",behavior:"smooth"});m.classList.add("flash");setTimeout(()=>m.classList.remove("flash"),1200)})}
 function outList(){return fMode?visible():customers.filter(c=>selected.has(c.key)&&!off(c))}
 function renderOut(){
  const sel=outList();
