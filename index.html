@@ -248,6 +248,9 @@ details.script .sc .ctx{background:var(--amber-soft);color:var(--amber);border-r
 .msg-h .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .msg.hid{opacity:.75}
 .tag.hid{background:var(--rule-2);color:var(--ink-2)}
+.tag.old{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber)}
+.tag.over{background:var(--ink-2);color:var(--sheet)}
+.msg.over .msg-fold{color:var(--ink-2)}
 .who .memo{font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
 #foldToggle[aria-pressed="false"]{color:var(--ink-2)}
 #csToggle[aria-pressed="false"]{color:var(--ink-2)}
@@ -534,12 +537,28 @@ function group(rs){
   if(/수신거부/.test((r.note||"")+(r.phone||"")))c.optout=true;
   if(/자[가기]\s*계약/.test(r.note||""))c.self=true;
   if(String(r.contact||"").trim())c.contacted=true;
+  if(!c.birth&&r.birth)c.birth=r.birth;
  }
+ for(const c of m.values())ageInfo(c);
  for(const c of m.values())c.phone=String(c.phone).split(" [")[0];
  const all=[...m.values()];
  // 자기계약(이전 담당자 본인 계약)은 연락 후순위라 목록 맨 뒤로
  return all.filter(c=>!c.self).concat(all.filter(c=>c.self));
 }
+// ---- 고령: 59년생 이전은 '고령' 표시, 보험나이 75세 이상은 가입이 안 돼 문자·콜 스크립트 없이 표시만 ----
+const OLD_BY=1959,OVER_AGE=75;
+function birthOf(v){
+ const m=String(v||"").match(/(\d{2,4})\D+(\d{1,2})\D+(\d{1,2})/);if(!m)return null;
+ let y=+m[1];const mo=+m[2],d=+m[3];
+ if(m[1].length===2){const cy=new Date().getFullYear()%100;y+=y>cy?1900:2000}
+ if(!(mo>=1&&mo<=12&&d>=1&&d<=31))return null;
+ return {y,m:mo,d};
+}
+// 엑셀 '나이' 칸과 같은 셈: 생일에서 6개월 앞당긴 날부터 오늘까지 꽉 찬 햇수 (보험나이)
+function insAge(b){const s=new Date(b.y,b.m-1-6,b.d),n=new Date();let a=n.getFullYear()-s.getFullYear();if(n.getMonth()<s.getMonth()||(n.getMonth()===s.getMonth()&&n.getDate()<s.getDate()))a--;return a}
+function ageInfo(c){const b=birthOf(c.birth);c.by=b?b.y:0;c.age=b?insAge(b):NaN;c.over=!!b&&c.age>=OVER_AGE;c.old=!!b&&!c.over&&b.y<=OLD_BY}
+const ageTag=c=>c.over?tag("over",OVER_AGE+"세 이상 · 문자·콜 안 함"):c.old?tag("old","고령 · "+String(c.by).slice(2)+"년생"):null;
+const sendable=c=>!c.over;
 function noLabel(nos){const n=nos.filter(Number.isFinite);if(!n.length)return"";const a=Math.min(...n),b=Math.max(...n);return a===b?a+"번":(n.length===b-a+1?a+"–"+b+"번":n.join("·")+"번")}
 
 function fill(t,c){
@@ -688,6 +707,7 @@ function renderRoster(){
   if(c.lapsed.length)tg.append(tag("lapse","실효"));
   if(c.optout)tg.append(tag("optout","수신거부"));
   if(c.self)tg.append(tag("self","자기계약 · 후순위"));
+  {const a=ageTag(c);if(a)tg.append(a)}
   if(isRe(c))tg.append(tag("hid",reLabel(c)));
   if(c.contacted)tg.append(tag("done","접촉함"));
   if(T(c).saved&&stage(c)==="none")tg.append(tag("cnt","연락처 저장됨"));
@@ -714,7 +734,7 @@ function renderRoster(){
 function outList(){return fMode?visible():customers.filter(c=>selected.has(c.key)&&!off(c))}
 function renderOut(){
  const sel=outList();
- $("selN").textContent=customers.filter(c=>selected.has(c.key)&&!off(c)).length;$("outN").textContent=sel.length;
+ $("selN").textContent=customers.filter(c=>selected.has(c.key)&&!off(c)&&sendable(c)).length;$("outN").textContent=sel.filter(sendable).length;
  $("outLb").textContent=fMode?FNAME[fMode]+" 고객 ":"보낼 문자 ";$("outUnit").textContent=fMode?"명":"건";
  // 오른쪽 검색: 고르지 않은 고객도 이름·번호(뒷자리)로 바로 찾아 보여줌
  const oq=$("oq").value.trim(),oqd=normPhone(oq);
@@ -737,6 +757,7 @@ function renderOut(){
   if(c.lapsed.length)tg.append(tag("lapse","실효 계약"));
   if(c.optout)tg.append(tag("optout","문자 수신거부 · 전화 권장"));
   if(c.self)tg.append(tag("self","자기계약 · 이전 담당자 본인 계약"));
+  {const a=ageTag(c);if(a)tg.append(a)}
   const t=T(c),k=tkey(c),isHid=!!t.hide;
   const re=isRe(c);
   if(re){tg.append(tag("hid",reLabel(c)));box.classList.add("hid")}
@@ -754,6 +775,13 @@ function renderOut(){
   cpPh.addEventListener("click",()=>copy(c.phone,"번호 복사됨",ph));
   if(!c.phone)cpPh.disabled=true;
   box.append(h);
+  if(c.over){
+   // 75세 이상: 가입이 안 되는 나이라 터치 문자·콜 스크립트·기록 칸 없이 표시만
+   box.classList.add("over");
+   const fd=document.createElement("div");fd.className="msg-fold";
+   const tx=document.createElement("span");tx.textContent="보험나이 "+c.age+"세라 가입이 안 돼서 터치 문자와 콜 스크립트를 만들지 않았습니다.";
+   fd.append(tx);box.append(fd);out.append(box);continue;
+  }
   // 진행 기록 줄: 터치 → 콜
   const tr=document.createElement("div");tr.className="track";
   const st=document.createElement("span");st.className="st";
@@ -839,8 +867,8 @@ const PG=[["meet","미팅 잡힘",""],["call","통화됨 · 미팅 결과 전","
 function renderProg(){
  if($("p-prog").hidden)return;
  const n={none:0,touch:0,miss:0,call:0,meet:0,reject:0},by={none:[],touch:[],miss:[],call:[],meet:[],reject:[]};
- by.re=[];let missSum=0;customers.forEach(c=>{if(isRe(c)){by.re.push(c);return}const g=stage(c);n[g]++;by[g].push(c);missSum+=T(c).miss||0});
- const tot=customers.length-by.re.length,touched=tot-n.none,reached=n.call+n.meet+n.reject;
+ by.re=[];by.over=[];let missSum=0;customers.forEach(c=>{if(isRe(c)){by.re.push(c);return}if(c.over){by.over.push(c);return}const g=stage(c);n[g]++;by[g].push(c);missSum+=T(c).miss||0});
+ const tot=customers.length-by.re.length-by.over.length,touched=tot-n.none,reached=n.call+n.meet+n.reject;
  const tl=$("tiles");tl.replaceChildren();
  for(const [l,v,sub] of [["전체 고객",tot,"명"],["연락한 고객",touched,"명"],["부재 중",n.miss,"명"],["통화 연결",reached,"명"],["미팅 잡힘",n.meet,"명"],["미팅 거절",n.reject,"명"]]){
   const d=document.createElement("div");d.className="tile";const a=document.createElement("span");a.textContent=l;const b=document.createElement("b");b.textContent=v;const sm=document.createElement("small");sm.textContent=sub;b.append(sm);d.append(a,b);tl.append(d)}
@@ -852,8 +880,8 @@ function renderProg(){
  by.touch.sort((a,b)=>(T(a).touch||0)-(T(b).touch||0));
  const out=$("progOut");const wasOpen=new Map([...out.querySelectorAll("details.pg")].map(d=>[d.dataset.g,d.open]));out.replaceChildren();
  if(!customers.length){const b=document.createElement("div");b.className="blank";b.textContent="먼저 '문자 · 콜'에서 엑셀을 불러오세요.";out.append(b);return}
- for(const [g,title,sub] of [...PG,...(by.re.length?[["re","재이관 · 연락 안 함","전에도 이관받아 이미 연락한 고객. 위 숫자에서는 뺐습니다"]]:[])]){
-  const d=document.createElement("details");d.className="pg";d.dataset.g=g;d.open=wasOpen.has(g)?wasOpen.get(g):(g!=="none"&&g!=="reject"&&g!=="re"&&by[g].length>0);
+ for(const [g,title,sub] of [...PG,...(by.re.length?[["re","재이관 · 연락 안 함","전에도 이관받아 이미 연락한 고객. 위 숫자에서는 뺐습니다"]]:[]),...(by.over.length?[["over",OVER_AGE+"세 이상 · 연락 안 함","가입이 안 되는 나이. 위 숫자에서는 뺐습니다"]]:[])]){
+  const d=document.createElement("details");d.className="pg";d.dataset.g=g;d.open=wasOpen.has(g)?wasOpen.get(g):(g!=="none"&&g!=="reject"&&g!=="re"&&g!=="over"&&by[g].length>0);
   const sm=document.createElement("summary");sm.append(title+" ");const b=document.createElement("b");b.textContent=by[g].length+"명";sm.append(b);
   if(sub&&by[g].length){const x=document.createElement("small");x.textContent=sub;sm.append(x)}
   d.append(sm);
@@ -864,6 +892,7 @@ function renderProg(){
    const rec=document.createElement("div");rec.className="rec";const ps=[];
    if(t.touch)ps.push("터치 "+hm(t.touch));if(t.miss)ps.push("부재 "+t.miss+"회"+(t.lastMiss?" (최근 "+hm(t.lastMiss)+")":""));if(t.call)ps.push("통화 "+hm(t.call));
    if(g==="re")ps.unshift(reLabel(c));
+   if(g==="over")ps.unshift("보험나이 "+c.age+"세");
    if(g==="none")ps.push(c.products.join(", ")+(t.saved?" · 연락처 저장됨":""));
    rec.textContent=ps.join(" · ");
    if(t.meetNote){const m=document.createElement("span");m.className="mm";m.textContent="미팅 · "+t.meetNote;rec.append(m)}
@@ -924,16 +953,17 @@ function contactName(c){
 }
 // 저장 대상: 고른 고객 중 번호 있고, (설정에 따라) 터치했거나 이미 받은 사람은 뺌
 function savePlan(){
- const list=customers.filter(c=>selected.has(c.key)&&!hid(c)),ok=[],skip={noPhone:0,touched:0,saved:0,re:0};
+ const list=customers.filter(c=>selected.has(c.key)&&!hid(c)),ok=[],skip={noPhone:0,touched:0,saved:0,re:0,over:0};
  for(const c of list){const t=T(c);
   if(isRe(c))skip.re++;
+  else if(c.over)skip.over++;
   else if(normPhone(c.phone).length<9)skip.noPhone++;
   else if($("cskipT").checked&&(t.touch||t.miss||t.call))skip.touched++;
   else if($("cskipS").checked&&t.saved)skip.saved++;
   else ok.push(c)}
  return {list,ok,skip};
 }
-function skipText(k){const a=[];if(k.re)a.push("재이관 "+k.re+"명");if(k.touched)a.push("터치한 "+k.touched+"명");if(k.saved)a.push("이미 받은 "+k.saved+"명");if(k.noPhone)a.push("번호 없는 "+k.noPhone+"명");return a.join(", ")}
+function skipText(k){const a=[];if(k.re)a.push("재이관 "+k.re+"명");if(k.over)a.push(OVER_AGE+"세 이상 "+k.over+"명");if(k.touched)a.push("터치한 "+k.touched+"명");if(k.saved)a.push("이미 받은 "+k.saved+"명");if(k.noPhone)a.push("번호 없는 "+k.noPhone+"명");return a.join(", ")}
 function canSave(){return savePlan().ok}
 function cRender(){
  const n=canSave().length;const b=$("vcf");b.replaceChildren(document.createTextNode("연락처 저장"));
@@ -973,12 +1003,12 @@ function parseWorkbook(wb){
   const hi=aoa.findIndex(r=>r.some(x=>NAME.includes(String(x).replace(/\s/g,""))));
   if(hi<0)continue;
   const h=aoa[hi];
-  const C={no:findCol(h,["연번","번호"]),name:findCol(h,NAME),product:findCol(h,["계약명","상품명"]),phone:findCol(h,["연락처","휴대폰번호","전화번호","휴대폰","핸드폰"]),contact:findCol(h,["접촉방식"]),note:findCol(h,["비고"]),addr:findCol(h,["주소","자택주소","거주지"]),area:findCol(h,["지역"]),pay:findCol(h,["납기","납입상태"]),moved:findCol(h,["이관일","이관일자","이관날짜","이관 날짜"])};
+  const C={no:findCol(h,["연번","번호"]),name:findCol(h,NAME),product:findCol(h,["계약명","상품명"]),phone:findCol(h,["연락처","휴대폰번호","전화번호","휴대폰","핸드폰"]),contact:findCol(h,["접촉방식"]),note:findCol(h,["비고"]),addr:findCol(h,["주소","자택주소","거주지"]),area:findCol(h,["지역"]),pay:findCol(h,["납기","납입상태"]),moved:findCol(h,["이관일","이관일자","이관날짜","이관 날짜"]),birth:findCol(h,["생년월일","생일"])};
   if(C.name<0||C.product<0)continue;
   const out=[];
   for(const r of aoa.slice(hi+1)){
    const name=String(r[C.name]||"").trim();if(!name)continue;
-   out.push({no:C.no>=0?parseInt(String(r[C.no]).replace(/\D/g,""),10):NaN,name,phone:C.phone>=0?fixPhone(r[C.phone]):"",product:String(r[C.product]||"").trim(),contact:C.contact>=0?String(r[C.contact]).trim():"",note:C.note>=0?String(r[C.note]).trim():"",addr:C.addr>=0?String(r[C.addr]).trim():"",area:C.area>=0?String(r[C.area]).trim():"",pay:C.pay>=0?String(r[C.pay]).trim():"",moved:C.moved>=0?String(r[C.moved]).trim():""});
+   out.push({no:C.no>=0?parseInt(String(r[C.no]).replace(/\D/g,""),10):NaN,name,phone:C.phone>=0?fixPhone(r[C.phone]):"",product:String(r[C.product]||"").trim(),contact:C.contact>=0?String(r[C.contact]).trim():"",note:C.note>=0?String(r[C.note]).trim():"",addr:C.addr>=0?String(r[C.addr]).trim():"",area:C.area>=0?String(r[C.area]).trim():"",pay:C.pay>=0?String(r[C.pay]).trim():"",moved:C.moved>=0?String(r[C.moved]).trim():"",birth:C.birth>=0?String(r[C.birth]).trim():""});
   }
   return {sheet:sn,rows:out};
  }
@@ -1085,7 +1115,7 @@ $("resXlsx").addEventListener("click",()=>{
  XLSX.writeFile(wb,`transfer_result_${ymd}.xlsx`);
  const done=customers.filter(c=>stage(c)!=="none").length;toast(`${customers.length}명 중 연락한 ${done}명의 진행 결과를 받았습니다`);
 });
-$("copyAll").addEventListener("click",()=>{const list=outList();if(!list.length){toast("먼저 고객을 고르세요");return}copy(list.map(c=>`▼ [${noLabel(c.nos)}] ${c.name} ${c.phone}\n${message(c)}`).join("\n\n"),list.length+"명 문자 전체 복사됨",$("out"))});
+$("copyAll").addEventListener("click",()=>{const list=outList().filter(sendable);if(!list.length){toast("먼저 고객을 고르세요");return}copy(list.map(c=>`▼ [${noLabel(c.nos)}] ${c.name} ${c.phone}\n${message(c)}`).join("\n\n"),list.length+"명 문자 전체 복사됨",$("out"))});
 const drop=$("drop");
 async function useHandle(h){if(!h||h.kind!=="file")return false;fileHandle=h;try{await loadFile(await h.getFile())}catch(e){fileHandle=null;return false}return true}
 async function recheck(force){
@@ -1251,7 +1281,7 @@ async function kSendText(token,text){
 let sending=false;
 $("ksend").addEventListener("click",async()=>{
  if(sending)return;
- const list=outList();
+ const list=outList().filter(sendable);
  if(!list.length){toast("먼저 고객을 고르세요");return}
  const token=tokenStore.get();
  if(!token){toast("오른쪽 위 '카카오 로그인'을 먼저 누르세요. 로그인해도 넣은 엑셀은 그대로 남습니다");return}
