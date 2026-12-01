@@ -246,6 +246,9 @@ tr.no td{color:var(--ink-2)}tr.no td.st{color:var(--amber)}tr.no .nmi{text-decor
 .counts .due{flex-basis:100%;font-size:14px}
 .counts .due b{font-size:14px;margin-left:0}
 .counts .noBtn{border:0;background:transparent;padding:0;min-height:0;font:inherit;color:var(--ink-2);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.carry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 14px;border:1px solid var(--rule);border-radius:var(--r-m);background:var(--sheet);font-size:14px;color:var(--ink-2)}
+.carry b{color:var(--ink)}
+td.del small.mv{display:block;color:var(--ink-2);font-size:12px}
 .counts .noBtn b{color:var(--amber);font-size:18px;font-weight:700;margin-left:4px}
 td.del{white-space:nowrap}
 .src{font-size:12px;padding:1px 7px;border-radius:var(--r-s);background:var(--rule-2);color:var(--ink-2);font-weight:500}
@@ -286,7 +289,7 @@ td.nm{white-space:nowrap}td.nm .nmi{vertical-align:middle}
   <details class="cfg" id="cfgBox">
     <summary>내 정보 · 기수 · 저장 이름 <small id="cfgSum"></small></summary>
     <div class="cfg-body">
-      <label class="field" for="cGisu"><span>기수 <small style="font-weight:400">· 지원서 넣으면 자동, 바뀌면 장부를 비우고 백업 파일을 받음</small></span><input type="number" id="cGisu" min="1" max="99" inputmode="numeric"></label>
+      <label class="field" for="cGisu"><span>기수 <small style="font-weight:400">· 지원서 넣으면 자동, 바뀌면 이전 기수는 장부에 보관</small></span><input type="number" id="cGisu" min="1" max="99" inputmode="numeric"></label>
       <label class="field" for="cMe"><span>내 이름</span><input type="text" id="cMe" autocomplete="off"></label>
       <label class="field" for="cTel"><span>내 번호</span><input type="tel" id="cTel" autocomplete="off"></label>
       <label class="field" for="cCourse"><span>과정 이름 <small style="font-weight:400">· {기수} 자리에 숫자</small></span><input type="text" id="cCourse" autocomplete="off" spellcheck="false"></label>
@@ -430,6 +433,7 @@ td.nm{white-space:nowrap}td.nm .nmi{vertical-align:middle}
         </div>
       </div>
       <p class="hint">칸을 누르면 바로 저장되고 누른 날짜가 남습니다. 이 브라우저에만 저장되니 가끔 백업이나 엑셀로 받아 두세요.</p>
+      <div class="carry" id="carry" hidden></div>
       <div class="tbl-wrap" style="max-height:none"><table>
         <thead><tr><th class="nm">이름</th><th>전화</th><th>진행</th><th class="ck">터치</th><th class="ck">지원서 받음</th><th class="ck">첨삭 횟수</th><th class="ck">제출완료</th><th>학교 · 학년 · 전공</th><th>메모</th><th></th></tr></thead>
         <tbody id="book"></tbody>
@@ -558,17 +562,27 @@ function wipeForGisu(){
  if(!was||was===now){store.set("tams_bookGisu",String(now));return false}
  const old=book.filter(b=>(b.gisu||was)!==now);
  if(old.length){
-  const f=new File([JSON.stringify({v:1,saved:today(),book,cfg,tpl},null,1)],`TAMS${was}_backup_${stamp()}.json`,{type:"application/json"});
-  try{download(f)}catch(e){}
-  store.set("tams_book_bak",JSON.stringify(book));
-  book=book.filter(b=>(b.gisu||was)===now);saveBook();stage.in=[];saveStage();
+  // 이전 기수는 지우지 않고 장부에 보관한다(기수 칸으로 따로 봄)
+  book.forEach(b=>{if(!b.gisu)b.gisu=was});
+  saveBook();stage.in=[];saveStage();
+  const fg=document.getElementById("fGisu");if(fg)fg.value=String(now);
  }
  store.set("tams_bookGisu",String(now));
  return old.length;
 }
 function saveBook(){if(!store.set("tams_book",JSON.stringify(book)))toast("이 브라우저에 저장하지 못했습니다. 백업을 받아 두세요")}
 function saveStage(){store.set("tams_st_in",JSON.stringify(stage.in))}
-const inBook=p=>book.find(b=>b.phone===p);
+const inBook=(p,g=gisu())=>book.find(b=>b.phone===p&&(b.gisu||gisu())===g);
+// 지난 기수 멘티를 이번 기수 재연락 후보로 넘긴다: 진행은 비우고 터치부터 다시
+const canCarry=b=>(b.gisu||gisu())<gisu()&&!b.sub&&!b.moved&&!inBook(b.phone);
+function carry(list){
+ let n=0;const now=today(),g=gisu();
+ for(const b of list){if(!canCarry(b))continue;
+  book.push({id:uid(),gisu:g,src:b.src,name:b.name,call:b.call||callName(b.name),phone:b.phone,email:b.email||"",school:b.school||"",grade:b.grade||"",age:b.age||"",major:b.major||"",
+   place:b.place||"",crDate:"",ts:"",plan:"A",added:now,touch:"",got:"",edit:"",edits:[],sub:"",no:"",from:b.gisu,memo:b.gisu+"기 재연락"+(b.memo?" · "+b.memo:"")});
+  b.moved=now;n++}
+ saveBook();stage.in.forEach(s=>s.dup=!!inBook(s.phone));return n;
+}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 function ym(d){return d?d.slice(2,4)+"."+d.slice(5,7):""}
@@ -828,6 +842,17 @@ function renderBook(){
   const left=base.filter(b=>!b.no&&!b.sub).length;if(left)sp.append(" · 아직 제출 전 "+left+"명");c.append(sp)}
  const rn=$("routeN");rn.replaceChildren();
  for(const [k,l] of Object.entries(RLONG)){const sp=document.createElement("span");sp.append(l);const bb=document.createElement("b");bb.textContent=base.filter(b=>route(b)===k).length;sp.append(bb,"명");rn.append(sp," ")}
+ {const cb=$("carry"),past=g&&Number(g)<gisu();cb.hidden=!past;cb.replaceChildren();
+  if(past){const ok=base.filter(b=>canCarry(b)&&!b.no), noN=base.filter(b=>canCarry(b)&&b.no).length, mv=base.filter(b=>b.moved).length;
+   const sp=document.createElement("span");const bb=document.createElement("b");bb.textContent=g+"기는 지난 기수";sp.append(bb," · 제출 안 한 사람을 "+gisu()+"기 재연락 후보로 넘길 수 있습니다"+(mv?" (넘긴 사람 "+mv+"명)":"")+(noN?". 거절한 "+noN+"명은 줄마다 따로 넘기기":""));cb.append(sp);
+   if(ok.length){const bt=document.createElement("button");bt.type="button";bt.textContent="제출 안 한 "+ok.length+"명 "+gisu()+"기로 넘기기";
+    bt.addEventListener("click",()=>{const n=carry(ok);renderAll();toast(n+"명을 "+gisu()+"기 장부에 넣었습니다. 캠리 터치에 터치 문자가 생겼어요")});cb.append(bt)}
+   const dl=document.createElement("button");dl.type="button";dl.className="text";dl.textContent=g+"기 장부 지우기";
+   dl.addEventListener("click",()=>{
+    if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="한 번 더 누르면 지움";setTimeout(()=>{dl.dataset.sure="";dl.textContent=g+"기 장부 지우기"},3000);return}
+    const old=book.filter(b=>String(b.gisu||gisu())===g);
+    book=book.filter(b=>String(b.gisu||gisu())!==g);saveBook();$("fGisu").value=String(gisu());renderAll();toast(g+"기 "+old.length+"명을 장부에서 지웠습니다")});
+   cb.append(dl)}}
  const list=bookList(), tb=$("book");tb.replaceChildren();
  if(!list.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=10;td.style.color="var(--ink-2)";td.textContent=book.length?"조건에 맞는 멘티가 없습니다.":"아직 넣은 멘티가 없습니다. 캠리 터치에서 넣거나 '불러오기'로 연락처 파일을 넣어 주세요.";tr.append(td);tb.append(tr);return}
  for(const b of list){
@@ -864,7 +889,11 @@ function renderBook(){
    book=book.filter(o=>o!==b);saveBook();stage.in.forEach(s=>s.dup=!!inBook(s.phone));renderAll();toast(b.name+" 님을 지웠습니다")});
   const nx=document.createElement("button");nx.type="button";nx.className="text";nx.textContent=b.no?"거절 취소":"거절";
   nx.addEventListener("click",()=>{b.no=b.no?"":today();saveBook();renderAll();toast(b.no?b.name+" 님을 거절로 표시했습니다. 위 '거절'을 누르면 따로 볼 수 있어요":b.name+" 님 거절 표시를 지웠습니다")});
-  td9.append(nx,x);tr.append(td9);
+  if(canCarry(b)){const cv=document.createElement("button");cv.type="button";cv.className="text";cv.textContent=gisu()+"기로 넘기기";
+   cv.addEventListener("click",()=>{carry([b]);renderAll();toast(b.name+" 님을 "+gisu()+"기 장부에 넣었습니다")});td9.append(cv)}
+  td9.append(nx,x);
+  if(b.moved){const sm=document.createElement("small");sm.className="mv";sm.textContent=gisu()+"기로 넘김 ("+md(b.moved)+")";td9.append(sm)}
+  tr.append(td9);
   tb.append(tr);
  }
 }
@@ -894,7 +923,7 @@ $("bRestoreFile").addEventListener("change",async e=>{
   saveBook();renderAll();toast(`연락처 파일에서 ${n}명을 넣었습니다`+(same?` (이미 있는 ${same}명 빼고)`:""));return;
  }
  try{const d=JSON.parse(txt);if(!Array.isArray(d.book))throw 0;
-  let n=0;for(const r of d.book){if(!r.phone)continue;const b=inBook(r.phone);if(b)Object.assign(b,r);else{book.push(r);n++}}
+  let n=0;for(const r of d.book){if(!r.phone)continue;const b=inBook(r.phone,r.gisu||gisu());if(b)Object.assign(b,r);else{book.push(r);n++}}
   saveBook();renderAll();toast(`백업을 불러왔습니다 (새로 ${n}명)`);
  }catch(err){toast("백업 파일을 읽지 못했습니다")}
 });
@@ -1026,7 +1055,7 @@ async function takeDocFile(f){
  try{
   const u=new Uint8Array(await f.arrayBuffer());const r=await useDocBytes(u,f.name,true);
   store.set("tams_doc",JSON.stringify({name:f.name,b64:doc.b64}))||toast("파일이 커서 이 브라우저에 저장은 못 했습니다. 새로고침하면 다시 넣어 주세요");
-  if(r.gisu&&r.gisu!==gisu()){const old=gisu();cfg.gisu=r.gisu;saveCfg();syncCfg();const n=wipeForGisu();renderAll();toast(`${r.gisu}기 지원서로 바꿨습니다. `+(n?`${old}기 멘티 ${n}명은 장부에서 비우고 백업 파일로 받았습니다`:`터치 문자도 ${r.gisu}기로 나갑니다`))}
+  if(r.gisu&&r.gisu!==gisu()){const old=gisu();cfg.gisu=r.gisu;saveCfg();syncCfg();const n=wipeForGisu();renderAll();toast(`${r.gisu}기 지원서로 바꿨습니다. `+(n?`${old}기 멘티 ${n}명은 지난 기수로 보관했습니다. 멘티 장부에서 ${old}기를 고르면 다시 연락할 사람을 ${r.gisu}기로 넘길 수 있어요`:`터치 문자도 ${r.gisu}기로 나갑니다`))}
   else if(!r.gisu)toast("파일에서 기수를 찾지 못했습니다. 위 '기수' 칸에서 직접 바꿔 주세요");
   else toast(`${r.gisu}기 지원서를 넣었습니다`);
   renderDoc();
@@ -1251,7 +1280,7 @@ function syncCfg(){
  renderStage("in");renderMsgs();if(k==="gisu"){renderBook();renderDoc()}
 }));
 if(!store.get("tams_bookGisu"))store.set("tams_bookGisu",String(gisu()));
-$("cGisu").addEventListener("change",()=>{const was=store.get("tams_bookGisu");const n=wipeForGisu();if(n){renderAll();toast(`${was}기 멘티 ${n}명은 장부에서 비우고 백업 파일로 받았습니다`)}});
+$("cGisu").addEventListener("change",()=>{const was=store.get("tams_bookGisu");const n=wipeForGisu();if(n){renderAll();toast(`${was}기 멘티 ${n}명은 지난 기수로 보관했습니다. 멘티 장부에서 ${was}기를 고르면 다시 연락할 사람을 ${gisu()}기로 넘길 수 있어요`)}});
 
 // ---- 넣는 방법 ----
 function showHow(h){
