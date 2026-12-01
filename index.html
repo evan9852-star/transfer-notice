@@ -739,7 +739,8 @@ function renderRoster(){
   }
   d.append(cb,no,who,tg);
   // 하나씩 고르면 오른쪽 그 고객 문자·콜 스크립트로 바로 이동 (위에서 N명 고르기는 이동 안 함)
-  const toggle=()=>{const add=!on;on?selected.delete(c.key):selected.add(c.key);render();if(add)jumpTo(c.key)};
+  // 'N명 고르기'를 누른 뒤 한 명씩 더 고를 때만 이동. 선택을 풀 때는 화면을 그 자리에 둠
+  const toggle=()=>{const add=!on,y=scrollY;on?selected.delete(c.key):selected.add(c.key);render();if(add&&pickedTop)jumpTo(c.key);else requestAnimationFrame(()=>scrollTo(0,y))};
   d.addEventListener("click",e=>{if(e.target!==cb)toggle()});cb.addEventListener("change",toggle);
   el.append(d);
  });
@@ -1116,7 +1117,8 @@ const setTop=n=>{topN=Math.max(1,Math.min(99,n));$("topNLabel").textContent=topN
 setTop(parseInt(store.get("tcn_topN"),10)||6);
 $("topMinus").addEventListener("click",()=>setTop(topN-1));
 $("topPlus").addEventListener("click",()=>setTop(topN+1));
-$("pickTop").addEventListener("click",()=>{selected=new Set(visible().filter(c=>!c.self&&!c.over).slice(0,topN).map(c=>c.key));render()});
+let pickedTop=false;
+$("pickTop").addEventListener("click",()=>{pickedTop=true;selected=new Set(visible().filter(c=>!c.self&&!c.over).slice(0,topN).map(c=>c.key));render()});
 $("pickNone").addEventListener("click",()=>{selected.clear();render()});
 $("vcf").addEventListener("click",saveVcf);
 $("oq").addEventListener("input",renderOut);
