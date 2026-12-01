@@ -76,6 +76,9 @@ h1{font-size:26px;line-height:1.25;font-weight:700;margin:0;letter-spacing:-.02e
 .drop strong{font-size:15px;font-weight:600}
 .drop span{font-size:13px;color:var(--ink-2)}
 .drop input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px}
+.quick .qnote{flex:1 1 220px;font-size:13px;color:var(--ink-2);line-height:1.5}
+.quick a{font-size:13px;color:var(--ink-2)}
 .status{font-size:13px;padding:8px 12px;border-radius:var(--r-s);line-height:1.5}
 .status.sample{background:var(--amber-soft);color:var(--amber)}
 .status.loaded{background:var(--moss-soft);color:var(--moss)}
@@ -307,6 +310,11 @@ details.script .sc .ctx{background:var(--amber-soft);color:var(--amber);border-r
     <div class="steps">
       <section class="step" aria-labelledby="s1">
         <div class="step-h"><span class="step-n" aria-hidden="true">1</span><h2 id="s1">엑셀 불러오기</h2></div>
+        <div class="quick" id="quick" hidden>
+          <button type="button" class="primary" id="quickBtn">최신 엑셀 불러오기</button>
+          <span class="qnote" id="quickNote">처음 한 번 이관고객 엑셀이 있는 폴더를 고르면, 다음부터는 이 버튼 하나로 그 폴더의 가장 최근 이관고객 엑셀을 읽습니다.</span>
+          <a href="#" id="quickReset" hidden>폴더 다시 고르기</a>
+        </div>
         <label class="drop" id="drop" for="file">
           <strong>엑셀 파일을 여기로 끌어 놓기</strong>
           <span>또는 눌러서 파일 선택 · .xlsx, .xls</span>
@@ -1137,6 +1145,37 @@ if(window.showOpenFilePicker){
   try{const [h]=await window.showOpenFilePicker({types:[{description:"엑셀",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx",".xlsm"],"application/vnd.ms-excel":[".xls"]}}],excludeAcceptAllOption:false});await useHandle(h)}
   catch(err){if(err&&err.name!=="AbortError")$("file").click()}
  });
+}
+// ---- 폴더 기억 → 가장 최근 이관고객 엑셀 바로 읽기 (크롬·엣지) ----
+const xlsName=n=>/\.(xlsx|xlsm|xls)$/i.test(n)&&!/^~\$|^\./.test(n);
+async function newestBook(dir){
+ const fs=[];
+ for await(const [name,h] of dir.entries()){if(h.kind!=="file"||!xlsName(name))continue;try{fs.push({h,f:await h.getFile()})}catch(e){}}
+ // 이름에 '이관'이 들어간 파일 먼저, 그 안에서 최근에 저장한 순
+ fs.sort((a,b)=>(/이관/.test(b.f.name)-/이관/.test(a.f.name))||b.f.lastModified-a.f.lastModified);
+ return fs[0]||null;
+}
+function quickNoteFor(dir,f){const w=new Date(f.lastModified);return "\""+dir.name+"\" 폴더 · "+f.name+" ("+(w.getMonth()+1)+"/"+w.getDate()+" "+String(w.getHours()).padStart(2,"0")+":"+String(w.getMinutes()).padStart(2,"0")+" 저장)"}
+async function quickLoad(forcePick){
+ try{
+  let dir=forcePick?null:await idb.get("dir");
+  if(dir&&(await dir.queryPermission({mode:"read"}))!=="granted"&&(await dir.requestPermission({mode:"read"}))!=="granted")dir=null;
+  if(!dir){dir=await window.showDirectoryPicker({id:"transferXlsx",mode:"read"});await idb.set("dir",dir)}
+  $("quickReset").hidden=false;
+  const hit=await newestBook(dir);
+  if(!hit){$("quickNote").textContent="\""+dir.name+"\" 폴더에 엑셀 파일이 없습니다. 이관고객 엑셀이 있는 폴더를 다시 골라 주세요.";return}
+  $("quickNote").textContent=quickNoteFor(dir,hit.f);
+  fileHandle=hit.h;await loadFile(hit.f);
+ }catch(e){
+  if(e&&e.name==="AbortError")return;
+  $("quickNote").textContent="폴더를 읽지 못했습니다. 아래 칸에 엑셀을 끌어다 놓아 주세요.";
+ }
+}
+if(window.showDirectoryPicker){
+ $("quick").hidden=false;
+ idb.get("dir").then(h=>{if(h){$("quickReset").hidden=false;$("quickNote").textContent="\""+h.name+"\" 폴더에서 가장 최근 이관고객 엑셀을 읽습니다."}});
+ $("quickBtn").addEventListener("click",()=>quickLoad(false));
+ $("quickReset").addEventListener("click",e=>{e.preventDefault();quickLoad(true)});
 }
 $("file").addEventListener("change",e=>{if(e.target.files[0]){fileHandle=null;loadFile(e.target.files[0])}e.target.value=""});
 ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over")}));
