@@ -289,7 +289,7 @@ td.nm{white-space:nowrap}td.nm .nmi{vertical-align:middle}
   <details class="cfg" id="cfgBox">
     <summary>내 정보 · 기수 · 저장 이름 <small id="cfgSum"></small></summary>
     <div class="cfg-body">
-      <label class="field" for="cGisu"><span>기수 <small style="font-weight:400">· 지원서 넣으면 자동, 바뀌면 이전 기수는 장부에 보관하고 백업 파일도 받음</small></span><input type="number" id="cGisu" min="1" max="99" inputmode="numeric"></label>
+      <label class="field" for="cGisu"><span>기수 <small style="font-weight:400">· 지원서 넣으면 자동, 바뀌면 이전 기수는 장부에 보관</small></span><input type="number" id="cGisu" min="1" max="99" inputmode="numeric"></label>
       <label class="field" for="cMe"><span>내 이름</span><input type="text" id="cMe" autocomplete="off"></label>
       <label class="field" for="cTel"><span>내 번호</span><input type="tel" id="cTel" autocomplete="off"></label>
       <label class="field" for="cCourse"><span>과정 이름 <small style="font-weight:400">· {기수} 자리에 숫자</small></span><input type="text" id="cCourse" autocomplete="off" spellcheck="false"></label>
@@ -562,11 +562,8 @@ function wipeForGisu(){
  if(!was||was===now){store.set("tams_bookGisu",String(now));return false}
  const old=book.filter(b=>(b.gisu||was)!==now);
  if(old.length){
-  // 이전 기수는 지우지 않고 장부에 보관한다(기수 칸으로 따로 봄). 혹시 몰라 백업 파일은 받아 둔다
+  // 이전 기수는 지우지 않고 장부에 보관한다(기수 칸으로 따로 봄)
   book.forEach(b=>{if(!b.gisu)b.gisu=was});
-  const f=new File([JSON.stringify({v:1,saved:today(),book,cfg,tpl},null,1)],`TAMS${was}_backup_${stamp()}.json`,{type:"application/json"});
-  try{download(f)}catch(e){}
-  store.set("tams_book_bak",JSON.stringify(book));
   saveBook();stage.in=[];saveStage();
   const fg=document.getElementById("fGisu");if(fg)fg.value=String(now);
  }
@@ -852,10 +849,9 @@ function renderBook(){
     bt.addEventListener("click",()=>{const n=carry(ok);renderAll();toast(n+"명을 "+gisu()+"기 장부에 넣었습니다. 캠리 터치에 터치 문자가 생겼어요")});cb.append(bt)}
    const dl=document.createElement("button");dl.type="button";dl.className="text";dl.textContent=g+"기 장부 지우기";
    dl.addEventListener("click",()=>{
-    if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="한 번 더 누르면 백업 받고 지움";setTimeout(()=>{dl.dataset.sure="";dl.textContent=g+"기 장부 지우기"},3000);return}
+    if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="한 번 더 누르면 지움";setTimeout(()=>{dl.dataset.sure="";dl.textContent=g+"기 장부 지우기"},3000);return}
     const old=book.filter(b=>String(b.gisu||gisu())===g);
-    download(new File([JSON.stringify({v:1,saved:today(),book:old,cfg,tpl},null,1)],`TAMS${g}_backup_${stamp()}.json`,{type:"application/json"}));
-    book=book.filter(b=>String(b.gisu||gisu())!==g);saveBook();$("fGisu").value=String(gisu());renderAll();toast(g+"기 "+old.length+"명을 백업 파일로 받고 장부에서 지웠습니다")});
+    book=book.filter(b=>String(b.gisu||gisu())!==g);saveBook();$("fGisu").value=String(gisu());renderAll();toast(g+"기 "+old.length+"명을 장부에서 지웠습니다")});
    cb.append(dl)}}
  const list=bookList(), tb=$("book");tb.replaceChildren();
  if(!list.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=10;td.style.color="var(--ink-2)";td.textContent=book.length?"조건에 맞는 멘티가 없습니다.":"아직 넣은 멘티가 없습니다. 캠리 터치에서 넣거나 '불러오기'로 연락처 파일을 넣어 주세요.";tr.append(td);tb.append(tr);return}
