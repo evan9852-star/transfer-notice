@@ -119,6 +119,8 @@ button.text:hover{color:var(--ink);text-decoration:underline}
 
 .pickbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
 .pickbar .left{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pickrange{display:flex;align-items:center;gap:6px;flex-basis:100%}
+.pickrange input[type=text]{width:150px;flex:0 0 auto}
 .check{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .tally{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .tally b{color:var(--ink);font-weight:600}
@@ -411,6 +413,7 @@ details.script .sc .ctx{background:var(--amber-soft);color:var(--amber);border-r
             <button type="button" class="text" id="topMinus" aria-label="한 명 줄이기">−</button>
             <button type="button" class="text" id="topPlus" aria-label="한 명 늘리기">+</button>
             <button type="button" class="text" id="pickNone">선택 해제</button>
+            <span class="pickrange"><input type="text" id="pickRange" inputmode="numeric" placeholder="예: 17-19, 22" aria-label="고를 번호 범위"><button type="button" id="pickRangeBtn">번호로 선택</button></span>
           </div>
           <span class="tally">표시 <b id="shownN">0</b> · 선택 <b id="selN">0</b></span>
         </div>
@@ -1118,6 +1121,15 @@ setTop(parseInt(store.get("tcn_topN"),10)||6);
 $("topMinus").addEventListener("click",()=>setTop(topN-1));
 $("topPlus").addEventListener("click",()=>setTop(topN+1));
 let pickedTop=false;
+// 인쇄할 때 쪽 번호처럼 "17-19, 22" 넣으면 그 번호 고객만 골라 둠 (숨김·재이관·75세 이상은 뺌)
+function parseRange(t){const set=new Set();for(const part of String(t).split(/[,\s]+/)){const m=part.match(/^(\d+)(?:\s*[-~–]\s*(\d+))?$/);if(!m)continue;let a=+m[1],b=m[2]?+m[2]:a;if(a>b)[a,b]=[b,a];if(b-a>2000)continue;for(let i=a;i<=b;i++)set.add(i)}return set}
+function pickByRange(){const t=$("pickRange").value.replace(/번/g,"").replace(/\s*([-~–])\s*/g,"$1").trim();const want=parseRange(t);
+ if(!want.size){toast("번호를 '17-19'나 '17-19, 22'처럼 넣어 주세요");return}
+ const hit=customers.filter(c=>!off(c)&&!c.over&&c.nos.some(n=>want.has(n)));
+ if(!hit.length){toast("그 번호에 맞는 고객이 없습니다");return}
+ pickedTop=true;selected=new Set(hit.map(c=>c.key));render();toast(t+"번 고객 "+hit.length+"명을 골랐습니다")}
+$("pickRangeBtn").addEventListener("click",pickByRange);
+$("pickRange").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();pickByRange()}});
 $("pickTop").addEventListener("click",()=>{pickedTop=true;selected=new Set(visible().filter(c=>!c.self&&!c.over).slice(0,topN).map(c=>c.key));render()});
 $("pickNone").addEventListener("click",()=>{selected.clear();render()});
 $("vcf").addEventListener("click",saveVcf);
