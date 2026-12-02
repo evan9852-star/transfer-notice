@@ -200,6 +200,8 @@ button.text:hover{color:var(--ink);text-decoration:underline}
 .msg-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:12px 16px 0}
 .msg-h .id{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;min-width:0}
 .msg-h .nm{font-weight:700;font-size:16px}
+.nm .age,.msg-h .age{font-weight:500;font-size:14px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.who .nm .age{margin-left:6px}
 .msg-h .ph{font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink-2);user-select:all}
 .msg-b{margin:12px 16px;padding:12px 14px;background:var(--rule-2);border-radius:var(--r-m);white-space:pre-wrap;font-size:15px;line-height:1.75}
 .msg-f{display:flex;justify-content:flex-end;gap:6px;padding:0 16px 12px}
@@ -570,6 +572,8 @@ function birthOf(v){
 // 엑셀 '나이' 칸과 같은 셈: 생일에서 6개월 앞당긴 날부터 오늘까지 꽉 찬 햇수 (보험나이)
 function insAge(b){const s=new Date(b.y,b.m-1-6,b.d),n=new Date();let a=n.getFullYear()-s.getFullYear();if(n.getMonth()<s.getMonth()||(n.getMonth()===s.getMonth()&&n.getDate()<s.getDate()))a--;return a}
 function ageInfo(c){const b=birthOf(c.birth);c.by=b?b.y:0;c.age=b?insAge(b):NaN;c.over=!!b&&c.age>=OVER_AGE;c.old=!!b&&!c.over&&b.y<=OLD_BY}
+// 이름 옆 나이 (엑셀 '나이' 칸과 같은 보험나이)
+function ageSpan(c){if(!Number.isFinite(c.age))return null;const a=document.createElement("span");a.className="age";a.textContent=c.age+"세";a.title="보험나이 "+c.age+"세";return a}
 const ageTag=c=>c.over?tag("over",OVER_AGE+"세 이상 · 문자·콜 안 함"):c.old?tag("old","고령 · "+String(c.by).slice(2)+"년생"):null;
 const sendable=c=>!c.over;
 // 고령 고객 자리: 0이면 일반 고객 다 끝난 뒤, N이면 일반 N명마다 1명씩 끼워 넣음
@@ -713,7 +717,7 @@ function renderRoster(){
   const cb=document.createElement("input");cb.type="checkbox";cb.checked=on;cb.id="cb"+idx;cb.setAttribute("aria-label",c.name+" 선택");
   const no=document.createElement("span");no.className="no";no.textContent=noLabel(c.nos);
   const who=document.createElement("div");who.className="who";
-  const nm=document.createElement("div");nm.className="nm";nm.textContent=c.name;
+  const nm=document.createElement("div");nm.className="nm";nm.textContent=c.name;{const a=ageSpan(c);if(a)nm.append(a)}
   const sub=document.createElement("div");sub.className="sub";sub.textContent=(c.phone||"번호 없음")+" · "+c.products.join(", ");
   who.append(nm,sub);
   if(stage(c)==="meet"&&T(c).meetNote){const mt=document.createElement("div");mt.className="memo";mt.textContent="미팅 · "+T(c).meetNote;who.append(mt)}
@@ -771,7 +775,7 @@ function renderOut(){
   const no=document.createElement("span");no.className="no";no.textContent=noLabel(c.nos);
   const nm=document.createElement("span");nm.className="nm";nm.textContent=c.name;
   const ph=document.createElement("span");ph.className="ph";ph.textContent=c.phone||"번호 없음";
-  id.append(no,nm,ph);
+  const ag=ageSpan(c);id.append(no,nm);if(ag)id.append(ag);id.append(ph);
   const tg=document.createElement("div");tg.className="tags";
   if(c.lapsed.length)tg.append(tag("lapse","실효 계약"));
   if(c.optout)tg.append(tag("optout","문자 수신거부 · 전화 권장"));
