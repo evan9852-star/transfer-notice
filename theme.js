@@ -1,6 +1,26 @@
 // 모든 페이지 공통 테마: 메뉴 줄 오른쪽 버튼으로 밝게/어둡게, 이 사이트 전체에 저장
 (function () {
   var KEY = 'siteTheme', root = document.documentElement;
+  var curScript = document.currentScript;
+  var themeBase = (curScript && curScript.src) ? curScript.src.replace(/[^/]*$/, '') : '';
+  function injectUpgradeCss() {
+    var head = document.head || root;
+    if (!head) return;
+    if (!document.querySelector('link[href*="pretendard"]')) {
+      var pf = document.createElement('link');
+      pf.rel = 'stylesheet';
+      pf.href = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
+      head.appendChild(pf);
+    }
+    if (!document.querySelector('link[data-ui-upgrade]')) {
+      var lk = document.createElement('link');
+      lk.rel = 'stylesheet';
+      lk.setAttribute('data-ui-upgrade', '1');
+      lk.href = (themeBase ? themeBase + 'ui-upgrade.css' : 'ui-upgrade.css') + '?v=20270101';
+      head.appendChild(lk);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectUpgradeCss); else injectUpgradeCss();
   function get() { try { return localStorage.getItem(KEY) || localStorage.getItem('activityTheme') || ''; } catch (e) { return ''; } }
   function isDark(t) { return t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; }
   function apply(t) { if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme'); }
